@@ -22,9 +22,11 @@
 #define IPX_BOX_LINES 24
 #define IPX_TOGGLES 32
 
-/* One character cell: the script's colours, and the text's size and
- * attributes (ftextout: size | attr << 2; 0 for plain text). */
-typedef struct { uint8_t ch, fg, bg, style; } ipx_cell_t;
+/* One character cell: the script's colours, the text's size and
+ * attributes (ftextout: size | attr << 2; 0 for plain text), and which
+ * write put it there (0: none), so a renderer can draw each string whole
+ * where it starts, as later writes left it. */
+typedef struct { uint8_t ch, fg, bg, style; uint16_t id; } ipx_cell_t;
 
 typedef struct {
   int row, col;
@@ -63,6 +65,7 @@ typedef struct {
   int line_base;
   int input_state; /* getinputstate: 0 answered, 1 cancelled */
   uint32_t version; /* bumped on every change */
+  uint16_t writes;  /* the last write id */
 } ipx_ui_t;
 
 /* A dialog the script opened; the app shows it and fills the answer. */

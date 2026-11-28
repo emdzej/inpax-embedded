@@ -77,7 +77,7 @@ static void changed(ipx_inpa_t *in) {
   if (in->ops->changed) in->ops->changed(in);
 }
 
-static void cell_clear(ipx_cell_t *c) { c->ch = ' ', c->fg = 7, c->bg = 0, c->style = 0; }
+static void cell_clear(ipx_cell_t *c) { c->ch = ' ', c->fg = 7, c->bg = 0, c->style = 0, c->id = 0; }
 
 static void buf_clear_rect(ipx_ui_t *u, int row, int col, int w, int h) {
   for (int r = row; r < row + h; r++) {
@@ -94,10 +94,11 @@ static void buf_clear(ipx_ui_t *u) {
 
 static void buf_write(ipx_ui_t *u, int row, int col, const char *s, int fg, int bg, int style) {
   if (row < 0 || row >= IPX_ROWS) return;
+  if (!++u->writes) u->writes = 1;
   for (int i = 0; s[i] && col + i < IPX_COLS; i++)
     if (col + i >= 0) {
       ipx_cell_t *c = &u->cells[row][col + i];
-      c->ch = (uint8_t)s[i], c->fg = (uint8_t)fg, c->bg = (uint8_t)bg, c->style = (uint8_t)style;
+      c->ch = (uint8_t)s[i], c->fg = (uint8_t)fg, c->bg = (uint8_t)bg, c->style = (uint8_t)style, c->id = u->writes;
     }
 }
 
