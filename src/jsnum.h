@@ -19,4 +19,6 @@ void js_to_precision(double v, int p, char *out, size_t size);     /* v.toPrecis
 /* A decimal literal at s ([sign] digits [. digits] [e [sign] digits]),
  * correctly rounded; *end past it (s when none, the value then 0). */
 double js_parse_decimal(const char *s, const char **end);
+/* parseInt(s, 10)'s digits: [sign] digits; *end past them (s when none). */
+double js_parse_int(const char *s, const char **end);
 #endif

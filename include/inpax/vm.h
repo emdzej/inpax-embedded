@@ -104,8 +104,10 @@ double ipx_arg_num(const ipx_arg_t *a);
 int32_t ipx_arg_int(const ipx_arg_t *a);
 int ipx_arg_bool(const ipx_arg_t *a);
 const char *ipx_arg_str(const ipx_arg_t *a); /* "" unless a string */
-/* Answers into OUT / INOUT arguments, typed by the parameter. 0 or -1. */
+/* Answers into OUT / INOUT arguments: a number, bool or string value with
+ * the parameter's type (as the TS: the value as given). 0 or -1. */
 int ipx_out_num(ipx_vm_t *vm, const ipx_arg_t *a, double v);
+int ipx_out_bool(ipx_vm_t *vm, const ipx_arg_t *a, int b);
 int ipx_out_str(ipx_vm_t *vm, const ipx_arg_t *a, const char *s, size_t len);
 
 /* A value as JS's String(v) (into buf, at most size-1 bytes); buf. */

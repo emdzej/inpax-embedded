@@ -95,6 +95,7 @@ int ipx_slot_str(ipx_vm_t *vm, ipx_slot_t *v, uint8_t type, const char *s, size_
 void ipx_slot_default(ipx_slot_t *v, uint8_t type);
 int ipx_slot_stringify(ipx_vm_t *vm, ipx_slot_t *dst, const ipx_slot_t *v, uint8_t type);
 int ipx_truthy(const ipx_slot_t *v);
+double ipx_str_number(const char *s); /* JS Number(s) */
 void ipx_js_number(double n, char *buf, size_t size);
 int32_t ipx_int32(double n);
 ipx_ctx_t *ipx_ctx_new(ipx_vm_t *vm);

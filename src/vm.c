@@ -85,7 +85,7 @@ static int is_space(int c) { return c == ' ' || (c >= '\t' && c <= '\r') || c ==
 
 /* JS's StringToNumber: trimmed, "" is 0, 0x hex, Infinity, else the whole
  * rest must be a decimal literal, or NaN. */
-static double str_number(const char *s) {
+double ipx_str_number(const char *s) {
   while (is_space((uint8_t)*s)) s++;
   size_t n = strlen(s);
   while (n && is_space((uint8_t)s[n - 1])) n--;
@@ -111,7 +111,7 @@ static double str_number(const char *s) {
 double ipx_to_number(const ipx_slot_t *v) {
   switch (v->kind) {
   case IPX_K_BOOL: case IPX_K_NUM: return v->n;
-  case IPX_K_STR: return v->s ? str_number(v->s->s) : 0;
+  case IPX_K_STR: return v->s ? ipx_str_number(v->s->s) : 0;
   default: return 0;
   }
 }
@@ -726,17 +726,16 @@ static int out_slot(ipx_vm_t *vm, const ipx_arg_t *a, ipx_slot_t *v) {
   return rc;
 }
 
+/* As the TS: the JS value the function gave, with the parameter's type. */
 int ipx_out_num(ipx_vm_t *vm, const ipx_arg_t *a, double n) {
   ipx_slot_t v = { 0 };
-  if (a->type == IPX_STRING) {
-    char buf[48];
-    ipx_js_number(n, buf, sizeof buf);
-    if (ipx_slot_str(vm, &v, IPX_STRING, buf, strlen(buf))) return -1;
-  } else if (a->type == IPX_BOOL) {
-    ipx_slot_bool(&v, IPX_BOOL, n != 0);
-  } else {
-    ipx_slot_num(&v, a->type, n);
-  }
+  ipx_slot_num(&v, a->type, n);
+  return out_slot(vm, a, &v);
+}
+
+int ipx_out_bool(ipx_vm_t *vm, const ipx_arg_t *a, int b) {
+  ipx_slot_t v = { 0 };
+  ipx_slot_bool(&v, a->type, b);
   return out_slot(vm, a, &v);
 }
 

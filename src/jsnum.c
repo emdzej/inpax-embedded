@@ -469,3 +469,19 @@ double js_parse_decimal(const char *s, const char **end) {
   if (sticky && n < 820) dig[n++] = '1', exp10--; /* below the kept digits: only rounds */
   return from_decimal(dig, n, exp10, neg);
 }
+
+/* parseInt's digits, base 10: [sign] digits (no white space skipped);
+ * *end past them (s when none). */
+double js_parse_int(const char *s, const char **end) {
+  const char *p = s;
+  int neg = 0;
+  if (*p == '+' || *p == '-') neg = *p++ == '-';
+  const char *d = p;
+  while (*p >= '0' && *p <= '9') p++;
+  if (p == d) {
+    *end = s;
+    return 0;
+  }
+  *end = p;
+  return from_decimal(d, (int)(p - d), 0, neg);
+}

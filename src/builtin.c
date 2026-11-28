@@ -153,7 +153,7 @@ int ipx_builtin(ipx_vm_t *vm, int b, ipx_arg_t *a, uint8_t n) {
   (void)n;
   switch (b) {
   case B_SETTIMER: return ipx_set_timer(vm, ipx_arg_int(&a[0]), js_floor(ipx_arg_num(&a[1])));
-  case B_TESTTIMER: return ipx_out_num(vm, &a[1], ipx_test_timer(vm, ipx_arg_int(&a[0])));
+  case B_TESTTIMER: return ipx_out_bool(vm, &a[1], ipx_test_timer(vm, ipx_arg_int(&a[0])));
   case B_EXIT:
     ipx_vm_stop(vm);
     if (vm->host->exited) vm->host->exited(vm);
@@ -202,10 +202,10 @@ int ipx_builtin(ipx_vm_t *vm, int b, ipx_arg_t *a, uint8_t n) {
     if (vm->file_open && vm->file_read < vm->n_file_lines) {
       ipx_str_t *l = vm->file_lines[vm->file_read++];
       if (ipx_out_str(vm, &a[0], l->s, l->len)) return -1;
-      return ipx_out_num(vm, &a[1], 0);
+      return ipx_out_bool(vm, &a[1], 0);
     }
     if (out_str(vm, &a[0], "")) return -1;
-    return ipx_out_num(vm, &a[1], 1);
+    return ipx_out_bool(vm, &a[1], 1);
   case B_BINARYDATA:
     if (out_str(vm, &a[0], "")) return -1;
     return ipx_out_num(vm, &a[1], 0);
