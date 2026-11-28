@@ -26,42 +26,27 @@ How the TS does it (verified by reading the code, 2026-11-28):
   ids above 0x62 throw.
 - `CALLE` (0x0D) is the DLL import path (`runtime.nativeImports`), by name.
 
-## C design
+## C design (built: `include/inpax/vm.h`, `src/systab.c`, `src/builtin.c`)
 
-One table type, two tables, chosen per file:
-
-```c
-typedef struct ipx_vm ipx_vm_t;
-typedef struct { uint8_t dir, type; } ipx_param_t;   /* IN/OUT/INOUT × value type */
-typedef struct {                                      /* popped by the VM */
-  ipx_value_t v;                                      /* IN, INOUT: the value */
-  uint16_t ref;                                       /* OUT, INOUT: where to write */
-} ipx_arg_t;
-typedef int (*ipx_sys_fn)(ipx_vm_t *, ipx_arg_t *args, void *host);
-typedef struct {
-  const char *name;
-  const ipx_param_t *params; uint8_t n_params; uint8_t variadic;
-  ipx_sys_fn fn;                                      /* NULL: pop and no-op */
-} ipx_sysfn_t;
-typedef struct { const ipx_sysfn_t *slots; uint16_t n; } ipx_systable_t;
-
-extern const ipx_systable_t ipx_sys_inpa, ipx_sys_cabi;
-```
-
-- The VM pops arguments by `params` (last first) into `args`, calls `fn`,
-  writes `out` with `ipx_set_out(vm, ref, value)`, then drops the frame —
-  the same order as the TS, so the stack stays balanced even for no-ops.
-- Shared functions are one C function listed in both tables under their
-  own ids (`sys_strcat` is INPA 0x?? and CABI 0x06).
-- The table is picked by the host; the default follows the file:
-  v1.x → CABI, v5.x → INPA.
-- `fn` returns `IPX_OK`, `IPX_ERR` or `IPX_WAIT`. WAIT suspends the VM
-  with the pc kept (input dialogs, message boxes, delays); the host's
-  event loop resumes it. This replaces the TS's `async`. EDIABAS calls
-  through edbxd block, so they don't need WAIT.
-- Host side is a struct of callbacks (`ipx_host_t`: ui, ediabas, cabi,
-  files, natives) so the VM stays free of OS-9; `platform/os9` fills it.
-- `CALLE` looks the import name up in `host->natives`.
+- `tools/gen-systab.mjs` writes both tables from the TS sources (inpax's
+  `systemFunctions`, ncsx's `NCSEXPER_CABI_SLOTS`): name, then one byte
+  per parameter (direction << 4 | type). It also writes slot enums
+  (`IPX_SYS_*`, `IPX_CABI_*`) for the host's switch.
+- The VM pops the arguments by those parameters, last first, the way the
+  dispatcher's `collectArguments` does: ins converted as
+  popString/popInt/popReal/popBool, outs as refs. Then it runs the
+  function and drops the frame.
+- **Built-ins** (`builtin.c`, the TS's internal functions) are matched to
+  slots by name, so CABI's strcat, timers and conversions are the same C
+  under their own ids. CDHDelay is delay. One exception: CABI's midstr
+  counts from 1, as ncsx implements it. Everything else goes to
+  `host->sys(vm, slot, args, n)`. The host answers with
+  `ipx_out_num/ipx_out_str`, typed by the parameter.
+- The table is picked per file: v1.x uses CABI, everything else INPA. The
+  host can override that.
+- No async: a function that waits blocks in the host (docs/vm.md).
+- `CALLE` goes to `host->native(vm, name, sig, args, n)`, the way the TS
+  reads the frame. With no host, the call is dropped.
 
 ## What backs the CABI table
 
