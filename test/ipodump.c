@@ -47,7 +47,7 @@ int main(int argc, char **argv) {
   long len = ftell(fp);
   fseek(fp, 0, SEEK_SET);
   uint8_t *data = malloc((size_t)len + 1);
-  if (fread(data, 1, (size_t)len, fp) != (size_t)len) return perror("read"), 1;
+  if (fread(data, 1, (size_t)len, fp) != (size_t)len) return fprintf(stderr, "read failed\n"), 1;
   fclose(fp);
   ipx_file_t f;
   char err[160];

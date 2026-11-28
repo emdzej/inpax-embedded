@@ -13,6 +13,10 @@
 
 static uint32_t now;
 
+/* no select between string literals (navx-cc's backend): a call */
+__attribute__((noinline)) const char *sel(int b, const char *t, const char *f) { return b ? t : f; }
+static void puts_tf(int b) { fputs(sel(b, "true", "false"), stdout); }
+
 static void quote(const char *s) {
   putchar('"');
   for (const uint8_t *p = (const uint8_t *)s; *p; p++)
@@ -55,7 +59,7 @@ static void h_clock(ipx_vm_t *vm, int tm[6]) {
 }
 static void h_sleep(ipx_vm_t *vm, uint32_t ms) { (void)vm, now += ms; }
 static void h_log(ipx_vm_t *vm, const char *msg) { (void)vm, fprintf(stderr, "log: %s\n", msg); }
-static void h_set_screen(ipx_vm_t *vm, uint16_t id, int f) { (void)vm, printf("ui setScreen(%u,%s)\n", id, f ? "true" : "false"); }
+static void h_set_screen(ipx_vm_t *vm, uint16_t id, int f) { (void)vm, printf("ui setScreen(%u,", id), puts_tf(f), puts(")"); }
 static void h_total(ipx_vm_t *vm, uint16_t n) { (void)vm, printf("ui setTotalLines(%u)\n", n); }
 static int h_first(ipx_vm_t *vm) { (void)vm; return 0; }
 static int h_count(ipx_vm_t *vm) { (void)vm; return 0; }
@@ -67,7 +71,7 @@ static void h_item(ipx_vm_t *vm, int item, const char *text, int en) {
   (void)vm;
   printf("ui setItem(%d,", item);
   quote(text);
-  printf(",%s)\n", en ? "true" : "false");
+  putchar(','), puts_tf(en), puts(")");
 }
 static void h_exited(ipx_vm_t *vm) { (void)vm, puts("exit"); }
 
@@ -88,12 +92,12 @@ int main(int argc, char **argv) {
   }
   if (!path) return fprintf(stderr, "usage: ipxrun [-n rounds] [-k round:item] file.ipo\n"), 2;
   FILE *fp = fopen(path, "rb");
-  if (!fp) return perror(path), 1;
+  if (!fp) return fprintf(stderr, "%s: cannot open\n", path), 1;
   fseek(fp, 0, SEEK_END);
   long len = ftell(fp);
   fseek(fp, 0, SEEK_SET);
   uint8_t *data = malloc((size_t)len + 1);
-  if (fread(data, 1, (size_t)len, fp) != (size_t)len) return perror("read"), 1;
+  if (fread(data, 1, (size_t)len, fp) != (size_t)len) return fprintf(stderr, "read failed\n"), 1;
   fclose(fp);
   ipx_file_t f;
   char err[160];

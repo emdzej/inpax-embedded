@@ -6,7 +6,7 @@
  */
 #include "vm_internal.h"
 
-#include <math.h>
+#include "jsnum.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -86,41 +86,20 @@ static double parse_float(const char *s) {
   while (js_space((uint8_t)*s)) s++;
   const char *p = s;
   if (*p == '+' || *p == '-') p++;
-  if (!strncmp(p, "Infinity", 8)) return *s == '-' ? -INFINITY : INFINITY;
-  /* the longest decimal literal: digits [. digits] [e [sign] digits] */
-  char buf[64];
-  size_t n = 0;
-  const char *q = p;
-  int digits = 0;
-  while (*q >= '0' && *q <= '9') q++, digits++;
-  if (*q == '.') {
-    q++;
-    while (*q >= '0' && *q <= '9') q++, digits++;
-  }
-  if (!digits) return 0;
-  if ((*q | 0x20) == 'e') {
-    const char *e = q + 1;
-    if (*e == '+' || *e == '-') e++;
-    if (*e >= '0' && *e <= '9') {
-      while (*e >= '0' && *e <= '9') e++;
-      q = e;
-    }
-  }
-  n = (size_t)(q - s);
-  if (n >= sizeof buf) n = sizeof buf - 1;
-  memcpy(buf, s, n), buf[n] = 0;
-  double v = strtod(buf, NULL);
-  return v == 0 ? 0 : v;
+  if (!strncmp(p, "Infinity", 8)) return js_inf(*s == '-');
+  const char *end;
+  double v = js_parse_decimal(s, &end);
+  return v == 0 ? 0 : v; /* -0 || 0 is 0 */
 }
 
 static int midstr(ipx_vm_t *vm, ipx_arg_t *out, const char *s, double start, double len) {
   /* String.prototype.substr */
   double size = (double)strlen(s);
   if (start != start) start = 0;
-  start = trunc(start);
+  start = js_trunc(start);
   if (start < 0) start = start + size < 0 ? 0 : start + size;
   if (len != len) len = 0;
-  len = trunc(len);
+  len = js_trunc(len);
   double end = start + len < size ? start + len : size;
   if (start >= size || end <= start) return out_str(vm, out, "");
   return ipx_out_str(vm, out, s + (size_t)start, (size_t)(end - start));
@@ -131,7 +110,7 @@ static int midstr1(ipx_vm_t *vm, ipx_arg_t *out, const char *s, double first, do
   double size = (double)strlen(s), start = first - 1 > 0 ? first - 1 : 0, n = count > 0 ? count : 0;
   if (start != start) start = 0;
   if (n != n) n = 0;
-  double a = start < size ? trunc(start) : size, b = start + n < size ? trunc(start + n) : size;
+  double a = start < size ? js_trunc(start) : size, b = start + n < size ? js_trunc(start + n) : size;
   if (b < a) { double t = a; a = b, b = t; }
   return ipx_out_str(vm, out, s + (size_t)a, (size_t)(b - a));
 }
@@ -173,7 +152,7 @@ static int date_time(ipx_vm_t *vm, const ipx_arg_t *out, int time) {
 int ipx_builtin(ipx_vm_t *vm, int b, ipx_arg_t *a, uint8_t n) {
   (void)n;
   switch (b) {
-  case B_SETTIMER: return ipx_set_timer(vm, ipx_arg_int(&a[0]), floor(ipx_arg_num(&a[1])));
+  case B_SETTIMER: return ipx_set_timer(vm, ipx_arg_int(&a[0]), js_floor(ipx_arg_num(&a[1])));
   case B_TESTTIMER: return ipx_out_num(vm, &a[1], ipx_test_timer(vm, ipx_arg_int(&a[0])));
   case B_EXIT:
     ipx_vm_stop(vm);
@@ -200,7 +179,7 @@ int ipx_builtin(ipx_vm_t *vm, int b, ipx_arg_t *a, uint8_t n) {
   case B_INTTOSTRING: return out_js_number(vm, &a[1], ipx_arg_num(&a[0]));
   case B_STRINGTOINT: return ipx_out_num(vm, &a[1], parse_int10(ipx_arg_str(&a[0])));
   case B_HEXCONVERT: return hexconvert(vm, a);
-  case B_REALTOINT: return ipx_out_num(vm, &a[1], floor(ipx_arg_num(&a[0])));
+  case B_REALTOINT: return ipx_out_num(vm, &a[1], js_floor(ipx_arg_num(&a[0])));
   case B_INTTOREAL: case B_INTTOLONG: case B_LONGTOREAL: return ipx_out_num(vm, &a[1], ipx_arg_num(&a[0]));
   case B_BYTETOINT: return ipx_out_num(vm, &a[1], ipx_int32(ipx_arg_num(&a[0])) & 0xff);
   case B_FILEOPEN:

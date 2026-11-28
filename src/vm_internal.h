@@ -81,6 +81,10 @@ struct ipx_vm {
   int file_open;
 };
 
+/* One of two strings. navx-cc's MIPS backend can't select between string
+ * literals (`b ? "x" : "y"`), and -Os turns an if/else into that select. */
+const char *ipx_sel(int b, const char *t, const char *f);
+
 /* vm.c */
 ipx_str_t *ipx_str_new(const char *s, size_t len);
 void ipx_slot_release(ipx_slot_t *v);

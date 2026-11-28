@@ -5,11 +5,13 @@
  */
 #include "vm_internal.h"
 
-#include <math.h>
+#include "jsnum.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+__attribute__((noinline)) const char *ipx_sel(int b, const char *t, const char *f) { return b ? t : f; }
 
 /* ---- strings ---- */
 
@@ -81,35 +83,29 @@ void ipx_slot_default(ipx_slot_t *v, uint8_t type) {
 
 static int is_space(int c) { return c == ' ' || (c >= '\t' && c <= '\r') || c == 0xa0; }
 
-/* JS's StringToNumber: trimmed, "" is 0, 0x/0o/0b, Infinity, else the
- * whole rest must be a decimal number, or NaN. */
+/* JS's StringToNumber: trimmed, "" is 0, 0x hex, Infinity, else the whole
+ * rest must be a decimal literal, or NaN. */
 static double str_number(const char *s) {
   while (is_space((uint8_t)*s)) s++;
   size_t n = strlen(s);
   while (n && is_space((uint8_t)s[n - 1])) n--;
   if (!n) return 0;
-  char buf[64];
-  if (n >= sizeof buf) return NAN;
-  memcpy(buf, s, n), buf[n] = 0;
-  if (buf[0] == '0' && (buf[1] | 0x20) == 'x') {
+  if (s[0] == '0' && n > 2 && (s[1] | 0x20) == 'x') {
     double v = 0;
-    if (!buf[2]) return NAN;
-    for (char *p = buf + 2; *p; p++) {
-      int c = *p | 0x20, d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-      if (d < 0) return NAN;
+    for (size_t i = 2; i < n; i++) {
+      int c = s[i] | 0x20, d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+      if (d < 0) return js_nan();
       v = v * 16 + d;
     }
     return v;
   }
-  const char *p = buf;
+  const char *p = s;
   int neg = *p == '-';
   if (*p == '+' || *p == '-') p++;
-  if (!strcmp(p, "Infinity")) return neg ? -INFINITY : INFINITY;
-  for (const char *q = p; *q; q++) /* strtod also takes hex, inf, nan */
-    if (!((*q >= '0' && *q <= '9') || *q == '.' || *q == 'e' || *q == 'E' || *q == '+' || *q == '-')) return NAN;
-  char *end;
-  double v = strtod(buf, &end);
-  return *end || end == buf ? NAN : v;
+  if ((size_t)(s + n - p) == 8 && !strncmp(p, "Infinity", 8)) return js_inf(neg);
+  const char *end;
+  double v = js_parse_decimal(s, &end);
+  return end != s + n ? js_nan() : v;
 }
 
 double ipx_to_number(const ipx_slot_t *v) {
@@ -129,55 +125,11 @@ int ipx_truthy(const ipx_slot_t *v) {
   }
 }
 
-/* Number.prototype.toString(): the shortest digits that read back. */
-void ipx_js_number(double n, char *buf, size_t size) {
-  if (n != n) { snprintf(buf, size, "NaN"); return; }
-  if (isinf(n)) { snprintf(buf, size, n < 0 ? "-Infinity" : "Infinity"); return; }
-  if (n == 0) { snprintf(buf, size, "0"); return; }
-  char d[32];
-  int prec;
-  for (prec = 1; prec <= 17; prec++) {
-    snprintf(d, sizeof d, "%.*e", prec - 1, n);
-    if (strtod(d, NULL) == n) break;
-  }
-  /* d is [-]D[.DDD]e±XX: digits and exponent */
-  int neg = d[0] == '-';
-  char digits[24];
-  int nd = 0;
-  const char *p = d + neg;
-  for (; *p && *p != 'e'; p++)
-    if (*p != '.') digits[nd++] = *p;
-  digits[nd] = 0;
-  int e = atoi(p + 1); /* n = 0.DIGITS × 10^(e+1) */
-  char out[48];
-  int o = 0;
-  if (neg) out[o++] = '-';
-  if (e >= 21 || e < -7) {
-    out[o++] = digits[0];
-    if (nd > 1) {
-      out[o++] = '.';
-      for (int i = 1; i < nd; i++) out[o++] = digits[i];
-    }
-    o += snprintf(out + o, sizeof out - (size_t)o, "e%c%d", e < 0 ? '-' : '+', e < 0 ? -e : e);
-  } else if (e >= 0) {
-    for (int i = 0; i <= e || i < nd; i++) {
-      if (i == e + 1) out[o++] = '.';
-      out[o++] = i < nd ? digits[i] : '0';
-    }
-    out[o] = 0;
-  } else {
-    out[o++] = '0', out[o++] = '.';
-    for (int i = -1; i > e; i--) out[o++] = '0';
-    for (int i = 0; i < nd; i++) out[o++] = digits[i];
-    out[o] = 0;
-  }
-  out[o] = 0;
-  snprintf(buf, size, "%s", out);
-}
+void ipx_js_number(double n, char *buf, size_t size) { js_number_string(n, buf, size); }
 
 const char *ipx_to_string(const ipx_slot_t *v, char *buf, size_t size) {
   switch (v->kind) {
-  case IPX_K_BOOL: snprintf(buf, size, v->n ? "true" : "false"); break;
+  case IPX_K_BOOL: snprintf(buf, size, "%s", ipx_sel(v->n != 0, "true", "false")); break;
   case IPX_K_NUM: ipx_js_number(v->n, buf, size); break;
   case IPX_K_STR: snprintf(buf, size, "%s", v->s ? v->s->s : ""); break;
   default: snprintf(buf, size, "null");
@@ -198,13 +150,7 @@ int ipx_slot_stringify(ipx_vm_t *vm, ipx_slot_t *dst, const ipx_slot_t *v, uint8
   return ipx_slot_str(vm, dst, type, buf, strlen(buf));
 }
 
-/* ToInt32 */
-int32_t ipx_int32(double n) {
-  if (n != n || isinf(n)) return 0;
-  double m = fmod(trunc(n), 4294967296.0);
-  if (m < 0) m += 4294967296.0;
-  return (int32_t)(uint32_t)m;
-}
+int32_t ipx_int32(double n) { return js_int32(n); }
 
 /* ---- the context: stack and frames (stack.ts, execution-context.ts) ---- */
 
@@ -526,7 +472,7 @@ static int pop_args(ipx_vm_t *vm, ipx_ctx_t *c, const ipx_sysfn_t *fn, ipx_arg_t
       case IPX_STRING: rc = ipx_slot_stringify(vm, &a->v, &v, IPX_STRING); break;
       case IPX_REAL: ipx_slot_num(&a->v, IPX_REAL, ipx_to_number(&v)); break;
       case IPX_BOOL: ipx_slot_bool(&a->v, IPX_BOOL, ipx_truthy(&v)); break;
-      default: ipx_slot_num(&a->v, a->type, floor(ipx_to_number(&v)));
+      default: ipx_slot_num(&a->v, a->type, js_floor(ipx_to_number(&v)));
       }
       ipx_slot_release(&v);
       if (rc) return -1;
@@ -725,7 +671,9 @@ ipx_vm_t *ipx_vm_new(const ipx_file_t *f, const ipx_systable_t *table, const ipx
   ipx_vm_t *vm = calloc(1, sizeof *vm);
   if (!vm) return NULL;
   vm->file = f, vm->host = host ? host : &none, vm->user = user;
-  vm->table = table ? table : f->version_hi == 1 ? &ipx_sys_cabi : &ipx_sys_inpa;
+  if (table) vm->table = table;
+  else if (f->version_hi == 1) vm->table = &ipx_sys_cabi;
+  else vm->table = &ipx_sys_inpa;
   vm->n_globals = f->n_globals, vm->n_consts = f->n_constants;
   vm->globals = calloc(vm->n_globals ? vm->n_globals : 1, sizeof *vm->globals);
   vm->consts = calloc(vm->n_consts ? vm->n_consts : 1, sizeof *vm->consts);
@@ -765,7 +713,7 @@ void ipx_vm_free(ipx_vm_t *vm) {
 /* ---- arguments for the host ---- */
 
 double ipx_arg_num(const ipx_arg_t *a) { return ipx_to_number(&a->v); }
-int32_t ipx_arg_int(const ipx_arg_t *a) { return ipx_int32(floor(ipx_to_number(&a->v))); }
+int32_t ipx_arg_int(const ipx_arg_t *a) { return ipx_int32(js_floor(ipx_to_number(&a->v))); }
 int ipx_arg_bool(const ipx_arg_t *a) { return ipx_truthy(&a->v); }
 const char *ipx_arg_str(const ipx_arg_t *a) { return a->v.kind == IPX_K_STR && a->v.s ? a->v.s->s : ""; }
 
