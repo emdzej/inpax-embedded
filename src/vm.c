@@ -234,7 +234,7 @@ static ipx_slot_t *get_var(ipx_vm_t *vm, ipx_ctx_t *c, uint8_t scope, uint32_t i
     if (index >= vm->n_consts) return ipx_vm_fail(vm, "Constant %u out of range", index), NULL;
     return &vm->consts[index];
   case IPX_SCOPE_LOCAL: return stack_at(vm, c, (int64_t)c->off + index);
-  case IPX_SCOPE_SCREEN: case IPX_SCOPE_MENU: case IPX_SCOPE_MACHINE:
+  case IPX_SCOPE_SCREEN: case IPX_SCOPE_MENU: case IPX_SCOPE_MACHINE: case IPX_SCOPE_STATE:
     memset(tmp, 0, sizeof *tmp);
     tmp->type = IPX_ULONG, tmp->kind = IPX_K_NUM, tmp->n = index;
     tmp->is_ref = 1, tmp->ref_scope = scope, tmp->ref_index = index;
@@ -254,7 +254,7 @@ static int set_var(ipx_vm_t *vm, ipx_ctx_t *c, uint8_t scope, uint32_t index, co
     if (!(dst = stack_at(vm, c, (int64_t)c->off + index))) return -1;
     break;
   case IPX_SCOPE_CONST: return ipx_vm_fail(vm, "Cannot assign to constant");
-  case IPX_SCOPE_SCREEN: case IPX_SCOPE_MENU: case IPX_SCOPE_MACHINE:
+  case IPX_SCOPE_SCREEN: case IPX_SCOPE_MENU: case IPX_SCOPE_MACHINE: case IPX_SCOPE_STATE:
     return ipx_vm_fail(vm, "Cannot assign to UI handle (scope 0x%x)", scope);
   default: return ipx_vm_fail(vm, "Unsupported scope: 0x%x", scope);
   }
@@ -289,7 +289,7 @@ static int op_load(ipx_vm_t *vm, ipx_ctx_t *c, uint8_t scope, uint16_t index) {
 static int op_pushref(ipx_vm_t *vm, ipx_ctx_t *c, uint8_t scope, uint16_t index) {
   ipx_slot_t tmp, *e = get_var(vm, c, scope, index, &tmp);
   if (!e) return -1;
-  int ui = scope == IPX_SCOPE_SCREEN || scope == IPX_SCOPE_MENU || scope == IPX_SCOPE_MACHINE;
+  int ui = scope == IPX_SCOPE_SCREEN || scope == IPX_SCOPE_MENU || scope == IPX_SCOPE_MACHINE || scope == IPX_SCOPE_STATE;
   ipx_slot_t r = { 0 };
   r.type = e->type;
   if (ui) r.kind = IPX_K_NUM, r.n = e->n;

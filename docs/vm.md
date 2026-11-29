@@ -67,6 +67,10 @@ VM is async.
   only printf's and prints the value as String(): 4245.900000000001 where
   INPA shows 4245.9. Verified on the bench MS43 (MS430.IPO's quick read,
   F_BSZ_AKT).
+- **Scope 0x43**, a state of a state machine (setstate's argument), is a
+  handle like screens, menus and machines (0x40–0x42). The TS throws
+  "Unsupported scope: 0x43" and the machine stops, as in S_STARTZ.IPO's
+  START_KLIMALAUF.
 - **Freeing:** a screen or context that is dropped while it's still
   running, such as a `setscreen` from inside a line, is freed on the next
   tick.

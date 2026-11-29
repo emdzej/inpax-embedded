@@ -20,7 +20,8 @@
 enum { IPX_IN = 1, IPX_OUT = 2, IPX_INOUT = 3 };       /* parameter directions */
 enum { IPX_K_NULL, IPX_K_BOOL, IPX_K_NUM, IPX_K_STR }; /* a value's JS kind */
 enum { IPX_SCOPE_GLOBAL = 0x00, IPX_SCOPE_CONST = 0x01, IPX_SCOPE_LOCAL = 0x02,
-       IPX_SCOPE_SCREEN = 0x40, IPX_SCOPE_MENU = 0x41, IPX_SCOPE_MACHINE = 0x42 };
+       IPX_SCOPE_SCREEN = 0x40, IPX_SCOPE_MENU = 0x41, IPX_SCOPE_MACHINE = 0x42,
+       IPX_SCOPE_STATE = 0x43 /* a state of a state machine (setstate) */ };
 
 typedef struct ipx_str { uint32_t rc, len; char s[1]; } ipx_str_t; /* NUL-terminated, CP1252 */
 
