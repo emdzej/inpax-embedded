@@ -58,6 +58,15 @@ VM is async.
   (often the `%X` return slot) reads the missing ones as null. The TS
   throws "Stack index out of bounds" and the script stops, as in the
   `fileexist` helper many scripts share (116 files).
+- **A REAL result as text** (INPAapiResultText with no format) has 15
+  significant digits, trailing zeros dropped: 4245.9. The TS's String()
+  shows the double's noise, 4245.900000000001. Verified on the bench
+  MS43's FS_LESEN operating hours (MS430.IPO's quick read).
+- **EDIABAS result formats** in INPAapiResultText, `[-][width][.precision]`
+  and a type (C B I W L D R T, e.g. "-4.1R"), are applied. The TS knows
+  only printf's and prints the value as String(): 4245.900000000001 where
+  INPA shows 4245.9. Verified on the bench MS43 (MS430.IPO's quick read,
+  F_BSZ_AKT).
 - **Freeing:** a screen or context that is dropped while it's still
   running, such as a `setscreen` from inside a line, is freed on the next
   tick.

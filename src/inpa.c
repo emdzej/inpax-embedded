@@ -271,6 +271,17 @@ static int get_result(ipx_inpa_t *in, const char *name, int set, ipx_result_t *r
 
 /* coerceText (binary: its bytes as text) */
 static void result_text(const ipx_result_t *r, char *out, size_t size) {
+  if (r->kind == IPX_R_REAL && r->n == r->n && r->n - r->n == 0) {
+    /* a real as EDIABAS gives it, 15 digits: 4245.9, where the TS's String()
+     * shows the double's noise (4245.900000000001) */
+    js_to_precision(r->n, 15, out, size);
+    if (!strchr(out, 'e') && strchr(out, '.')) {
+      size_t n = strlen(out);
+      while (n && out[n - 1] == '0') out[--n] = 0;
+      if (n && out[n - 1] == '.') out[--n] = 0;
+      return;
+    }
+  }
   if (r->kind == IPX_R_INT || r->kind == IPX_R_REAL) {
     js_number_string(r->n, out, size);
     return;
@@ -414,12 +425,47 @@ static double parse_float_or(const char *s, double or) {
 }
 
 /* resultText(name, set, format) */
+/* EDIABAS's own result format, apiResultText's: [-][width][.precision]type,
+ * type C B I W L D (whole numbers), R (a real, precision decimals, 6 if
+ * none), T (text); "-" left-justifies. 1 if fmt is one. */
+static int ediabas_format(const ipx_result_t *r, const char *fmt, char *out, size_t size) {
+  const char *p = fmt;
+  int left = 0, w = 0, prec = -1;
+  if (*p == '-') left = 1, p++;
+  while (*p >= '0' && *p <= '9') w = w * 10 + (*p++ - '0');
+  if (*p == '.') {
+    prec = 0, p++;
+    while (*p >= '0' && *p <= '9') prec = prec * 10 + (*p++ - '0');
+  }
+  char t = (char)(*p >= 'a' && *p <= 'z' ? *p - 32 : *p);
+  if (!t || p[1] || !strchr("CBIWLDRT", t)) return 0;
+  char v[128];
+  int num = r->kind == IPX_R_INT || r->kind == IPX_R_REAL;
+  double n = num ? r->n : 0;
+  if (!num && t != 'T') {
+    result_text(r, v, sizeof v);
+    n = parse_float_or(v, 0), num = 1;
+  }
+  if (t == 'R') js_to_fixed(n, prec < 0 ? 6 : prec, v, sizeof v);
+  else if (t == 'T') result_text(r, v, sizeof v);
+  else js_number_string(n >= 0 ? js_floor(n + 0.5) : -js_floor(-n + 0.5), v, sizeof v);
+  int l = (int)strlen(v), pad = w > l ? w - l : 0;
+  if ((size_t)(l + pad) >= size) pad = 0;
+  size_t o = 0;
+  if (!left) memset(out, ' ', (size_t)pad), o = (size_t)pad;
+  memcpy(out + o, v, (size_t)l), o += (size_t)l;
+  if (left) memset(out + o, ' ', (size_t)pad), o += (size_t)pad;
+  out[o] = 0;
+  return 1;
+}
+
 static void inpa_result_text(ipx_inpa_t *in, const char *name, int set, const char *fmt, char *out, size_t size) {
   ipx_result_t r;
   if (!get_result(in, name, set, &r)) {
     out[0] = 0;
     return;
   }
+  if (fmt[0] && !strchr(fmt, '%') && ediabas_format(&r, fmt, out, size)) return;
   if ((r.kind == IPX_R_INT || r.kind == IPX_R_REAL) && fmt[0]) {
     format_single(1, r.n, "", fmt, out, size);
     return;
@@ -473,7 +519,7 @@ static int ediabas_job(ipx_inpa_t *in, const char *ecu, const char *job, const c
   if (!in->ops->job) return -1;
   int rc = in->ops->job(in, ecu, job, para, results);
   if (rc) {
-    const char *t = in->ops->job_error ? in->ops->job_error(in) : "";
+    const char *t = ipx_sel(in->ops->job_error != NULL, in->ops->job_error ? in->ops->job_error(in) : NULL, "");
     logf_(in, "[ediabas] job error: %s", t);
     in->inp1_state = 3, in->inp1_error = -1;
     scopy(in->inp1_error_text, sizeof in->inp1_error_text, t);
@@ -520,7 +566,7 @@ static int has(ipx_inpa_t *in, const char *name, int set) {
 static void fault_entry(ipx_inpa_t *in, sb_t *b, int set, int mode) {
   char text[256], wert[96], einh[64], key[32];
   sb_t e = { 0 };
-  const char *ort = has(in, "F_ORT_NR", set) ? "F_ORT_NR" : "F_ORT_Nr";
+  const char *ort = ipx_sel(has(in, "F_ORT_NR", set), "F_ORT_NR", "F_ORT_Nr");
   inpa_result_text(in, "F_ORT_TEXT", set, "", text, sizeof text);
   char nr[32];
   js_number_string(inpa_result_int(in, ort, set), nr, sizeof nr);
@@ -643,7 +689,7 @@ static memfile_t *memfile(ipx_inpa_t *in, const char *path, int create) {
 }
 
 static void fs_lesen(ipx_inpa_t *in, const char *ecu, const char *file) {
-  if (ediabas_job(in, ecu, in->fs_job[0] ? in->fs_job : "FS_LESEN", file, "")) {} /* the TS formats even after an error */
+  if (ediabas_job(in, ecu, ipx_sel(in->fs_job[0], in->fs_job, "FS_LESEN"), file, "")) {} /* the TS formats even after an error */
   sb_t b = { 0 };
   fs_report(in, ecu, &b);
   memfile_t *m = memfile(in, file, 1);
@@ -790,8 +836,7 @@ static const char *config_get(ipx_inpa_t *in, const char *key) {
   if (!strcmp(k, "ECUPATH")) return in->ecu_path;
   if (!strcmp(k, "INTERFACE")) return in->interface;
   if (!strcmp(k, "EDIABASINIPATH")) return in->ini_path;
-  if (!strcmp(k, "APITRACE") || !strcmp(k, "IFHTRACE")) return "0";
-  return "";
+  return ipx_sel(!strcmp(k, "APITRACE") || !strcmp(k, "IFHTRACE"), "0", "");
 }
 
 static void config_set(ipx_inpa_t *in, const char *key, const char *value) {
@@ -838,7 +883,7 @@ static int h_native(ipx_vm_t *vm, const char *name, const char *sig, ipx_arg_t *
    * names have no handler there (left untouched) */
   int k32 = !strncmp(name, "kernel32::", 10), u32 = !strncmp(name, "user32::", 8), api = !strncmp(name, "api32.DLL::", 11);
 #define IN(i) ((i) < n && a[i].dir == IPX_IN ? &a[i] : NULL)
-#define STR(i) (IN(i) ? ipx_arg_str(&a[i]) : "")
+#define STR(i) ipx_sel(IN(i) != NULL, IN(i) ? ipx_arg_str(&a[i]) : NULL, "")
 #define NUM(i) (IN(i) ? ipx_to_number(&a[i].v) : 0)
   if (k32 && !strcmp(fn, "GetPrivateProfileStringA")) {
     char path[320];
@@ -1125,7 +1170,7 @@ static int h_sys(ipx_vm_t *vm, uint16_t slot, ipx_arg_t *a, uint8_t n) {
   case IPX_SYS_INPAapiFsLesen: case IPX_SYS_INPAapiFsLesen2: fs_lesen(in, S(0), S(1)); return 0;
   case IPX_SYS_INPAapiFsMode:
     in->fs_mode = I(0);
-    scopy(in->fs_job, sizeof in->fs_job, S(4)[0] ? S(4) : "FS_LESEN");
+    scopy(in->fs_job, sizeof in->fs_job, ipx_sel(S(4)[0], S(4), "FS_LESEN"));
     return 0;
   /* INP1 (inp1-adapter.ts) */
   case IPX_SYS_INP1apiInit: return ipx_out_bool(vm, &a[0], 1);
@@ -1207,14 +1252,15 @@ ipx_inpa_t *ipx_inpa_new(const ipx_inpa_ops_t *ops, const ipx_inpa_config_t *cfg
   if (!(in->ui = calloc(1, sizeof *in->ui))) return free(in), NULL;
   in->ops = ops, in->user = user;
   if (cfg) {
-    scopy(in->root, sizeof in->root, cfg->root ? cfg->root : "");
-    scopy(in->ecu_path, sizeof in->ecu_path, cfg->ecu_path ? cfg->ecu_path : "");
-    scopy(in->interface, sizeof in->interface, cfg->interface ? cfg->interface : "");
-    scopy(in->ini_path, sizeof in->ini_path, cfg->ini_path ? cfg->ini_path : "");
+    scopy(in->root, sizeof in->root, ipx_sel(cfg->root != NULL, cfg->root, ""));
+    scopy(in->ecu_path, sizeof in->ecu_path, ipx_sel(cfg->ecu_path != NULL, cfg->ecu_path, ""));
+    scopy(in->interface, sizeof in->interface, ipx_sel(cfg->interface != NULL, cfg->interface, ""));
+    scopy(in->ini_path, sizeof in->ini_path, ipx_sel(cfg->ini_path != NULL, cfg->ini_path, ""));
   }
   scopy(in->fs_job, sizeof in->fs_job, "FS_LESEN");
   scopy(in->cwd, sizeof in->cwd, in->root);
   in->ui->screen = in->ui->menu = -1, in->ui->fg = 1;
+  strcpy(in->ui->title, "INPA");
   buf_clear(in->ui);
   return in;
 }
@@ -1248,6 +1294,7 @@ int ipx_inpa_start(ipx_inpa_t *in, const uint8_t *ipo, size_t len) {
   int visible = in->ui->visible_count;
   memset(in->ui, 0, sizeof *in->ui);
   in->ui->screen = in->ui->menu = -1, in->ui->fg = 1, in->ui->visible_count = visible;
+  strcpy(in->ui->title, "INPA");
   buf_clear(in->ui);
   if (ipx_parse(&in->file, ipo, len, in->err, sizeof in->err)) return -1;
   in->loaded = 1;
@@ -1356,7 +1403,7 @@ int ipx_inpa_scripts(ipx_inpa_t *in, const char *file, ipx_scripts_t *out) {
           if (f1) *f1 = 0;
           if (f2) *f2 = 0;
           if (f3) *f3 = 0;
-          e->ipo = trim(v), e->text = f1 ? trim(f1 + 1) : "", e->extra = f2 ? trim(f2 + 1) : "";
+          e->ipo = trim(v), e->text = ipx_sel(f1 != NULL, f1 ? trim(f1 + 1) : NULL, ""), e->extra = ipx_sel(f2 != NULL, f2 ? trim(f2 + 1) : NULL, "");
         }
       }
     }
@@ -1398,7 +1445,7 @@ int ipx_inpa_scripts(ipx_inpa_t *in, const char *file, ipx_scripts_t *out) {
     nodes[k].done = 1;
     map[k] = o;
     ipx_script_node_t *dst = &out->nodes[o++];
-    dst->section = nodes[k].section, dst->description = nodes[k].description ? nodes[k].description : "";
+    dst->section = nodes[k].section, dst->description = ipx_sel(nodes[k].description != NULL, nodes[k].description, "");
     dst->parent = nodes[k].parent >= 0 ? map[nodes[k].parent] : -1;
     dst->depth = dst->parent >= 0 ? out->nodes[dst->parent].depth + 1 : 0;
     /* children pushed in reverse name order, so they pop in order */
