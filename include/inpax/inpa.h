@@ -75,7 +75,7 @@ enum {
   IPX_D_NUM,     /* inputnum (real), inputint (whole), input2int: n1 (n2), min/max */
   IPX_D_HEX,     /* inputhex, input2hex, input2hexnum: s1 (s2 or n2), hmin/hmax */
   IPX_D_DIGITAL, /* inputdigital: b, label1 off, label2 on */
-  IPX_D_TOGGLE,  /* togglelist / select: the toggles; s1 the picks, "1 3 4" */
+  IPX_D_TOGGLE,  /* togglelist / select: the toggles; s1 the picks, "1 3 4" (the runtime makes the masks) */
   IPX_D_SCRIPT,  /* scriptselect: file the INI; s1 the chosen IPO */
   IPX_D_VIEW,    /* viewopen: text (len) under title */
 };

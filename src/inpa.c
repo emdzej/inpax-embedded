@@ -980,6 +980,47 @@ static void toggles(ipx_inpa_t *in, ipx_dialog_t *d) {
     if (s->lines[i].func.h.size == 0 && s->lines[i].func.h.arg1[0]) d->toggles[d->n_toggles++] = s->lines[i].func.h.arg1;
 }
 
+/* togglelist with ArgNumFlag false: the picks ("1 3 4", 1-based) as their
+ * masks (a LINE's arg2, "0xNN;0xNN;…") OR'd byte by byte, written back
+ * as "0xNN;…" (toggle-list.ts). Single select keeps the first pick. */
+static int hexval(int c) { return c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10 : -1; }
+
+static void toggle_masks(ipx_inpa_t *in, ipx_dialog_t *d) {
+  const ipx_screen_t *s = in->vm->screen->screen;
+  uint8_t out[32];
+  int len = 0, nth = 0;
+  memset(out, 0, sizeof out);
+  for (const char *p = d->s1; *p;) {
+    int k = 0;
+    while (*p == ' ') p++;
+    if (!*p) break;
+    while (*p >= '0' && *p <= '9') k = k * 10 + (*p++ - '0');
+    while (*p && *p != ' ') p++;
+    if (k < 1 || k > d->n_toggles || (!d->multi && nth++)) continue;
+    for (uint16_t i = 0, j = 0; i < s->n_lines; i++) {
+      const char *m;
+      if (s->lines[i].func.h.size || !s->lines[i].func.h.arg1[0] || ++j != (uint16_t)k) continue;
+      m = s->lines[i].func.h.arg2;
+      for (int b = 0; *m && b < (int)sizeof out; b++) {
+        int v = 0, h;
+        while (*m == ' ') m++;
+        if (m[0] == '0' && (m[1] | 0x20) == 'x') m += 2;
+        while ((h = hexval((unsigned char)*m)) >= 0) v = v * 16 + h, m++;
+        out[b] |= (uint8_t)v;
+        if (b + 1 > len) len = b + 1;
+        while (*m && *m != ';') m++;
+        if (*m == ';') m++;
+      }
+      break;
+    }
+  }
+  d->s1[0] = 0;
+  for (int b = 0, n = 0; b < len; b++) {
+    if (b) d->s1[n++] = ';';
+    n += snprintf(d->s1 + n, sizeof d->s1 - n, "0x%02X", out[b]);
+  }
+}
+
 static int dialog(ipx_inpa_t *in, ipx_dialog_t *d) {
   int ok = in->ops->dialog ? in->ops->dialog(in, d) : 0;
   in->ui->input_state = ok ? 0 : 1;
@@ -1087,7 +1128,7 @@ static int h_sys(ipx_vm_t *vm, uint16_t slot, ipx_arg_t *a, uint8_t n) {
     dialog_init(&d, IPX_D_TOGGLE, "Please select the objects to be controlled", "");
     d.multi = B(0);
     toggles(in, &d);
-    dialog(in, &d);
+    if (dialog(in, &d) && !B(1) && d.n_toggles) toggle_masks(in, &d);
     return ipx_out_str(vm, &a[2], d.s1, strlen(d.s1));
   case IPX_SYS_select:
     dialog_init(&d, IPX_D_TOGGLE, "Please select the objects to be controlled", "");

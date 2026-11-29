@@ -5,7 +5,10 @@
  * character grid, the bars and lamps. tools/inpascreen.mjs prints the same
  * from inpax's ui-provider-core.
  *
- *   inpascreen [-n rounds] [-k round:item] [-r inpa-root] file.ipo
+ *   inpascreen [-n rounds] [-k round:item] [-t picks] [-r inpa-root] file.ipo
+ *
+ * -t answers togglelist with the picks ("1 3", 1-based) and prints the
+ * toggles and each job's parameters, for the masks.
  */
 #include <inpax/inpa.h>
 #include <stdio.h>
@@ -71,8 +74,11 @@ static void dump(const ipx_ui_t *u) {
   }
 }
 
+static const char *picks;
+
 static int o_job(ipx_inpa_t *in, const char *ecu, const char *job, const char *para, const char *res) {
-  (void)in, (void)ecu, (void)job, (void)para, (void)res;
+  (void)in, (void)res;
+  if (picks) printf("job %s %s ", ecu, job), quote(para), putchar('\n');
   return 0;
 }
 static int o_sets(ipx_inpa_t *in) { (void)in; return 0; }
@@ -99,7 +105,16 @@ static int o_exists(ipx_inpa_t *in, const char *path) {
   return f != NULL;
 }
 
-static int o_dialog(ipx_inpa_t *in, ipx_dialog_t *d) { (void)in, (void)d; return 1; } /* "OK", empty */
+static int o_dialog(ipx_inpa_t *in, ipx_dialog_t *d) { /* "OK", empty; -t: the picks */
+  (void)in;
+  if (picks && d->type == IPX_D_TOGGLE) {
+    printf("toggles %d multi %d:", d->n_toggles, d->multi);
+    for (int i = 0; i < d->n_toggles; i++) putchar(' '), quote(d->toggles[i]);
+    putchar('\n');
+    snprintf(d->s1, sizeof d->s1, "%s", picks);
+  }
+  return 1;
+}
 static uint32_t o_now(ipx_inpa_t *in) { (void)in; return now; }
 static void o_sleep(ipx_inpa_t *in, uint32_t ms) { (void)in, now += ms; }
 static void o_clock(ipx_inpa_t *in, int tm[6]) {
@@ -120,6 +135,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[i], "-n") && i + 1 < argc) rounds = atoi(argv[++i]);
     else if (!strcmp(argv[i], "-r") && i + 1 < argc) root = argv[++i];
     else if (!strcmp(argv[i], "-s") && i + 1 < argc) list = argv[++i];
+    else if (!strcmp(argv[i], "-t") && i + 1 < argc) picks = argv[++i];
     else if (!strcmp(argv[i], "-k") && i + 1 < argc && n_keys < 16 && sscanf(argv[++i], "%d:%d", &keys[n_keys][0], &keys[n_keys][1]) == 2) n_keys++;
     else path = argv[i];
   }
@@ -140,7 +156,7 @@ int main(int argc, char **argv) {
     ipx_inpa_free(in);
     return 0;
   }
-  if (!path) return fprintf(stderr, "usage: inpascreen [-n rounds] [-k round:item] [-r root] file.ipo\n"), 2;
+  if (!path) return fprintf(stderr, "usage: inpascreen [-n rounds] [-k round:item] [-t picks] [-r root] file.ipo\n"), 2;
   size_t len;
   uint8_t *data = o_read(NULL, path, &len);
   if (!data) return fprintf(stderr, "%s: cannot read\n", path), 1;

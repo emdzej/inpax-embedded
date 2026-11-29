@@ -56,3 +56,14 @@ coder/cabd/daten packages build. Porting the table is small; running
 NCS coding on the unit needs that NCS side ported too. First milestone:
 the table with EDIABAS, string, timer, BinBuf and StrArray slots working,
 the CDH data slots no-op, so CABI IPOs run their read paths.
+
+## togglelist
+
+`togglelist(MultipleSelectFlag, ArgNumFlag, out ApiToggleString)` picks
+from the screen's toggles: its empty LINEs (size 0), with the name in
+arg1 and the mask in arg2 ("0xNN;0xNN;…"). The host's dialog answers the
+1-based picks ("1 3"). With ArgNumFlag true those are the answer. With
+false, the runtime ORs the picks' masks byte by byte into "0xNN;…", as
+inpax's `toggle-list.ts` does: the string goes to STEUERN_LEUCHTE as it
+is. Single select keeps the first pick. Checked with `inpascreen -t` on a
+script of our own (masks of 3 and 4 bytes, both flags).
