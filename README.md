@@ -1,7 +1,18 @@
 # inpax-embedded
 
-> **Frozen. Moved to PROBE.** This code now lives in `probe/native/inpa` (single canonical C source tree for all targets).
-> Do not change it here; make C core changes in `probe/native`. Last state in this repo: b280ea3.
+C port of the INPA (IPO) script runtime for small targets: the MK4 nav unit (OS-9000/MIPS, through navx-apps),
+ESP32, and the browser (WASM, through [PROBE](https://github.com/emdzej/probe)).
+
+**Canonical C source of the IPO VM.** PROBE uses this repo as a git submodule (`probe/native/inpa`). Make C core
+changes here, once. Agent rules and target limits: `AGENTS.md`; VM notes: `docs/`.
+
+```bash
+cmake -S . -B build && cmake --build build && ctest --test-dir build
+```
+
+The `probe_inpa` handle (`include/probe/inpa.h`, `src/probe_inpa.c`) shares `probe/status.h` and `probe/results.h`
+with the BEST/2 VM in [ediabasx-embedded](https://github.com/emdzej/ediabasx-embedded). It is built when
+`EDIABASX_DIR` (default `../ediabasx-embedded`) points at a checkout; otherwise the core builds without it.
 
 ---
 
