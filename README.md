@@ -7,12 +7,13 @@ ESP32, and the browser (WASM, through [PROBE](https://github.com/emdzej/probe)).
 changes here, once. Agent rules and target limits: `AGENTS.md`; VM notes: `docs/`.
 
 ```bash
+git submodule update --init      # deps/ediabasx-embedded
 cmake -S . -B build && cmake --build build && ctest --test-dir build
 ```
 
 The `probe_inpa` handle (`include/probe/inpa.h`, `src/probe_inpa.c`) shares `probe/status.h` and `probe/results.h`
-with the BEST/2 VM in [ediabasx-embedded](https://github.com/emdzej/ediabasx-embedded). It is built when
-`EDIABASX_DIR` (default `../ediabasx-embedded`) points at a checkout; otherwise the core builds without it.
+with the BEST/2 VM in [ediabasx-embedded](https://github.com/emdzej/ediabasx-embedded), a git submodule at
+`deps/ediabasx-embedded`. `-DEDIABASX_DIR=...` overrides it; without a checkout the core builds without the handle.
 
 ---
 

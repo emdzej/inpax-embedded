@@ -11,8 +11,9 @@ add_library(inpax src/ipo.c src/vm.c src/sched.c src/builtin.c src/systab.c src/
 target_include_directories(inpax PUBLIC include)
 
 # The probe_inpa handle (include/probe/inpa.h) shares probe/status.h and probe/results.h with the BEST/2 VM; those
-# live in ediabasx-embedded (one source). Point EDIABASX_DIR at its checkout (PROBE sets it to native/ediabas).
-set(EDIABASX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ediabasx-embedded" CACHE PATH "ediabasx-embedded checkout")
+# live in ediabasx-embedded (one source), a git submodule at deps/ediabasx-embedded (`git submodule update --init`).
+# EDIABASX_DIR overrides it (PROBE points it at its own native/ediabas checkout).
+set(EDIABASX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/ediabasx-embedded" CACHE PATH "ediabasx-embedded checkout")
 if(EXISTS "${EDIABASX_DIR}/include/probe/status.h")
   target_sources(inpax PRIVATE src/probe_inpa.c)
   target_include_directories(inpax PUBLIC "${EDIABASX_DIR}/include")
