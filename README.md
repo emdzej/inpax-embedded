@@ -15,6 +15,11 @@ The `probe_inpa` handle (`include/probe/inpa.h`, `src/probe_inpa.c`) shares `pro
 with the BEST/2 VM in [ediabasx-embedded](https://github.com/emdzej/ediabasx-embedded), a git submodule at
 `deps/ediabasx-embedded`. `-DEDIABASX_DIR=...` overrides it; without a checkout the core builds without the handle.
 
+## License
+
+[GNU AGPL-3.0](LICENSE), with the attribution terms in [NOTICE.md](NOTICE.md). A commercial licence is available
+for use the AGPL does not suit: see [COMMERCIAL.md](COMMERCIAL.md).
+
 ---
 
 Designed and built in Poland by [Michał Jaskólski](https://emdzej.pl)
